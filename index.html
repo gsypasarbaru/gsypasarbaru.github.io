@@ -170,7 +170,19 @@ img{max-width:100%}
 const CONFIG = {
   appLink: "", // link aplikasi ini, ikut ditempel di teks WA
   tema: {
-    2026: { judul: "MENGUCAP SYUKUR", ayat: "Mengucap syukurlah dalam segala hal, sebab itulah yang dikehendaki Allah di dalam Kristus Yesus bagi kamu.", ref: "1 Tesalonika 5:18" }
+    2026: {
+      judul: "MENGUCAP SYUKUR",
+      ayat: [ { teks: "Mengucap syukurlah dalam segala hal, sebab itulah yang dikehendaki Allah di dalam Kristus Yesus bagi kamu.", ref: "1 Tesalonika 5:18" } ],
+      wa: "“Mengucap syukurlah dalam segala hal, sebab itulah yang dikehendaki Allah di dalam Kristus Yesus bagi kamu.” 1 Tesalonika 5:18"
+    },
+    2027: {
+      judul: "KASIH AGAPE",
+      ayat: [
+        { teks: "Kasih tidak berkesudahan", ref: "1 Kor. 13:8a" },
+        { teks: "Demikianlah tinggal ketiga hal ini, yaitu iman, pengharapan dan kasih, dan yang paling besar di antaranya ialah kasih.", ref: "1 Kor. 13:13" }
+      ],
+      wa: "“Kasih tidak berkesudahan” (1 Kor. 13:8a). “Demikianlah tinggal ketiga hal ini, yaitu iman, pengharapan dan kasih, dan yang paling besar di antaranya ialah kasih.” (1 Kor. 13:13)."
+    }
   }
 };
 
@@ -219,7 +231,8 @@ const key = dt => `${dt.getMonth()+1}-${dt.getDate()}`;
 const iso = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
 const addDays = (dt, n) => { const x = new Date(dt); x.setDate(x.getDate()+n); return x; };
 const mondayOf = dt => { const x = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); const wd = (x.getDay()+6)%7; return addDays(x, -wd); };
-const longDate = dt => `${dt.getDate()} ${BULAN[dt.getMonth()]} ${dt.getFullYear()}`;
+const pad2 = n => (n<10?"0":"")+n;
+const longDate = dt => `${pad2(dt.getDate())} ${BULAN[dt.getMonth()]} ${dt.getFullYear()}`;
 const readingText = parts => parts ? parts.map(p => `${p.book} ${p.ch}`).join(" & ") : "Tidak ada bacaan khusus (kejar bacaan yang tertinggal)";
 
 const store = {
@@ -228,7 +241,16 @@ const store = {
 };
 
 const today = new Date();
-let weekStart = mondayOf(today);
+// Satu tampilan = Senin–Minggu, tapi dipotong di pergantian tahun
+// (contoh: 28–31 Des 2026 lalu 01–03 Jan 2027), supaya tema tiap tahun tidak tercampur.
+function viewOf(dt){
+  const y = dt.getFullYear(), mon = mondayOf(dt), sun = addDays(mon, 6);
+  return { s: mon.getFullYear() < y ? new Date(y,0,1) : mon, e: sun.getFullYear() > y ? new Date(y,11,31) : sun };
+}
+let view = viewOf(today);
+const sameView = (a,b) => iso(a.s) === iso(b.s);
+const nextView = v => viewOf(addDays(v.e, 1));
+const prevView = v => viewOf(addDays(v.s, -1));
 
 function themeFor(year){
   const ys = Object.keys(CONFIG.tema).map(Number).sort((a,b)=>a-b);
@@ -237,25 +259,30 @@ function themeFor(year){
 }
 
 function renderTheme(){
-  const t = themeFor(weekStart.getFullYear());
-  $("theme").innerHTML = `<span class="yr">${t.year} · Tahun</span><h1>${t.judul}</h1><p>“${t.ayat}”</p><cite>${t.ref}</cite>`;
+  const t = themeFor(view.s.getFullYear());
+  $("theme").innerHTML = `<span class="yr">${t.year} · Tahun</span><h1>${t.judul}</h1>` + t.ayat.map(a => `<p>“${a.teks}”</p><cite>${a.ref}</cite>`).join("");
 }
 
 const ICON_HEAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-function weekDays(){ return Array.from({length:7}, (_,i) => addDays(weekStart, i)); }
+function weekDays(){ const n = Math.round((view.e - view.s)/864e5) + 1; return Array.from({length:n}, (_,i) => addDays(view.s, i)); }
 
 function render(){
   const days = weekDays();
-  const end = days[6];
-  const thisMon = mondayOf(today);
-  const diff = Math.round((weekStart - thisMon)/(7*864e5));
-  $("wk").textContent = diff===0 ? "Minggu ini" : diff===1 ? "Minggu depan" : diff===-1 ? "Minggu lalu" : (diff>0?`${diff} minggu lagi`:`${-diff} minggu lalu`);
-  $("wr").textContent = `${weekStart.getDate()} ${BULAN[weekStart.getMonth()]}${weekStart.getFullYear()!==end.getFullYear()?" "+weekStart.getFullYear():""} – ${longDate(end)}`;
-  $("goToday").classList.toggle("on", diff===0);
-  $("goNext").classList.toggle("on", diff===1);
-  $("pick").value = iso(weekStart);
+  const T = viewOf(today), isNow = sameView(view, T), isNext = sameView(view, nextView(T)), isPrev = sameView(view, prevView(T));
+  const diff = Math.round((mondayOf(view.s) - mondayOf(today))/(7*864e5));
+  const partial = days.length < 7;
+  $("wk").textContent = isNow ? "Minggu ini"
+    : (partial && view.s.getMonth()===0 && view.s.getDate()===1) ? `Awal tahun ${view.s.getFullYear()}`
+    : (partial && view.e.getMonth()===11 && view.e.getDate()===31) ? `Akhir tahun ${view.e.getFullYear()}`
+    : isNext ? "Minggu depan" : isPrev ? "Minggu lalu"
+    : (diff>0 ? `${diff} minggu lagi` : `${-diff} minggu lalu`);
+  const s = view.s, e = view.e;
+  $("wr").textContent = s.getMonth()===e.getMonth() ? `${pad2(s.getDate())} – ${longDate(e)}` : `${pad2(s.getDate())} ${BULAN[s.getMonth()]} – ${longDate(e)}`;
+  $("goToday").classList.toggle("on", isNow);
+  $("goNext").classList.toggle("on", isNext);
+  $("pick").value = iso(view.s);
   renderTheme();
 
   const ul = $("days"); ul.innerHTML = "";
@@ -282,8 +309,8 @@ function render(){
     });
     ul.appendChild(li);
   });
-  $("ptext").textContent = `${done}/7 selesai`;
-  $("pbar").style.width = (done/7*100)+"%";
+  $("ptext").textContent = `${done}/${days.length} selesai`;
+  $("pbar").style.width = (done/days.length*100)+"%";
 
   $("audio").innerHTML = books.map(b => `<a href="${audioUrl(b)}" target="_blank" rel="noopener">${ICON_HEAD}${b}</a>`).join("");
 
@@ -293,15 +320,14 @@ function render(){
 }
 
 function buildWA(days, books){
-  const t = themeFor(weekStart.getFullYear());
-  const end = days[6];
+  const t = themeFor(view.s.getFullYear());
   const L = [];
-  L.push(`${t.year} Tahun ${t.judul}`, "", `“${t.ayat}” ${t.ref}`, "");
-  L.push(`BACAAN ALKITAB  ${weekStart.getDate()} ${BULAN[weekStart.getMonth()]}${weekStart.getFullYear()!==end.getFullYear()?" "+weekStart.getFullYear():""} - ${longDate(end)}`, "");
+  L.push(`${t.year} Tahun ${t.judul}`, "", t.wa, "");
+  L.push(`BACAAN ALKITAB  ${longDate(view.s)} - ${longDate(view.e)}`, "");
   L.push("Ibadah pribadi di rumah setiap hari:", "1.Penyembahan 1 lagu", "2.Baca & renungkan firman Tuhan**", "3.Doa syafaat & pribadi", "", "");
-  L.push("** BIASA", "B = Baca firman secara rutin", "I = Ingat ayat-ayat yang penting", "A = Aplikasikan dalam hidup sehari-hari", "S = Saksikan kepada orang lain", "A = Alami kekuatan Allah", "", "");
+  L.push("** BIASA", "B = Baca firman secara rutin", "I = Ingat ayat-ayat yang penting", "A = Aplikasikan dalam hidup sehari-hari", "S = Saksikan kepada orang lain", "A = Alami kekuatan Allah", "");
   books.forEach(b => L.push(audioUrl(b)));
-  L.push("", "");
+  L.push("");
   days.forEach(dt => { L.push(`${HARI[dt.getDay()]}, ${longDate(dt)}`, readingText(DAYMAP[key(dt)]), ""); });
   if (CONFIG.appLink) L.push("Jadwal & Alkitab Suara per minggu:", CONFIG.appLink, "");
   L.push("Immanuel Maranatha");
@@ -310,11 +336,11 @@ function buildWA(days, books){
 
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove("show"),1800); }
 
-$("prev").onclick = () => { weekStart = addDays(weekStart,-7); render(); };
-$("next").onclick = () => { weekStart = addDays(weekStart, 7); render(); };
-$("goToday").onclick = () => { weekStart = mondayOf(today); render(); };
-$("goNext").onclick = () => { weekStart = addDays(mondayOf(today),7); render(); };
-$("pick").addEventListener("change", e => { if (!e.target.value) return; const [y,m,d] = e.target.value.split("-").map(Number); weekStart = mondayOf(new Date(y,m-1,d)); render(); });
+$("prev").onclick = () => { view = prevView(view); render(); };
+$("next").onclick = () => { view = nextView(view); render(); };
+$("goToday").onclick = () => { view = viewOf(today); render(); };
+$("goNext").onclick = () => { view = nextView(viewOf(today)); render(); };
+$("pick").addEventListener("change", e => { if (!e.target.value) return; const [y,m,d] = e.target.value.split("-").map(Number); view = viewOf(new Date(y,m-1,d)); render(); });
 document.addEventListener("keydown", e => { if (e.target.tagName==="INPUT") return; if (e.key==="ArrowLeft") $("prev").click(); if (e.key==="ArrowRight") $("next").click(); });
 
 if(!/^https?:$/.test(location.protocol)){document.getElementById('fileWarn').hidden=false;}
